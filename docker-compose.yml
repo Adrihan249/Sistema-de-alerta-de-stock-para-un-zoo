@@ -1,0 +1,27 @@
+services:
+  zoo-supply:
+    build: .
+    container_name: zoo-supply-api
+    ports:
+      - '3000:3000'
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/zoo_supply
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - zoo-net
+
+  mongo:
+    image: mongo:7-jammy
+    container_name: zoo-mongo
+    healthcheck:
+      test: ['CMD', 'mongosh', '--eval', "db.adminCommand('ping')"]
+      interval: 10s
+      retries: 5
+    networks:
+      - zoo-net
+
+networks:
+  zoo-net:
+    driver: bridge

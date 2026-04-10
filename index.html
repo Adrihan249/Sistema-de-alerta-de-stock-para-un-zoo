@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zoo-Supply PRO | Sistema de Gestión</title>
+    <style>
+        :root {
+            --primary: #085041; --bg: #f0f2f1; --panel: #ffffff;
+            --text: #1a1a1a; --crit: #e24b4a; --warn: #ef9f27; --ok: #1d9e75;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
+        body { background: var(--bg); color: var(--text); padding: 20px; }
+
+        /* Alertas Críticas Parpadeantes */
+        .alert-banner { 
+            display: none; background: var(--crit); color: white; padding: 12px; 
+            border-radius: 8px; margin-bottom: 20px; text-align: center;
+            font-weight: bold; animation: pulse 2s infinite;
+        }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
+
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; background: var(--primary); color: white; padding: 20px; border-radius: 12px; }
+        
+        .grid { display: grid; grid-template-columns: 1fr 380px; gap: 20px; }
+
+        .panel { background: var(--panel); border-radius: 12px; border: 1px solid #dce1df; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        .panel-header { padding: 15px 20px; border-bottom: 1px solid #eee; background: #fcfcfc; font-weight: bold; display: flex; justify-content: space-between; }
+
+        /* Tabla de Inventario */
+        .stock-item { padding: 15px 20px; border-bottom: 1px solid #f0f0f0; transition: background 0.2s; position: relative; }
+        .stock-item:hover { background: #f9fbfb; }
+        .item-main { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+        
+        .actions { display: flex; gap: 10px; }
+        .btn-del { background: #fee2e2; color: #b91c1c; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.7rem; font-weight: bold; }
+        .btn-del:hover { background: #f87171; color: white; }
+        .btn-edit { background: #e0f2fe; color: #0369a1; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.7rem; font-weight: bold; }
+
+        /* Formulario */
+        .panel-body { padding: 20px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-size: 0.75rem; font-weight: bold; color: #444; margin-bottom: 5px; }
+        .form-group input, .form-group select { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 8px; }
+        .btn-save { width: 100%; padding: 15px; background: var(--primary); color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 1rem; }
+
+        .badge { padding: 4px 8px; border-radius: 6px; font-size: 10px; font-weight: 800; }
+        .status-CRITICO { background: #fee2e2; color: var(--crit); }
+        .status-ADVERTENCIA { background: #ffedd5; color: var(--warn); }
+        .status-OK { background: #dcfce7; color: var(--ok); }
+
+        .progress-bar { height: 8px; background: #eee; border-radius: 4px; overflow: hidden; width: 100%; }
+        .progress-fill { height: 100%; transition: width 0.4s; }
+        .bg-crit { background: var(--crit); }
+        .bg-warn { background: var(--warn); }
+        .bg-ok { background: var(--ok); }
+    </style>
+</head>
+<body>
+
+<div id="crit-banner" class="alert-banner">🚨 ATENCIÓN: EXISTEN ALIMENTOS EN ESTADO CRÍTICO</div>
+
+<div class="header">
+    <div>
+        <h1 style="letter-spacing: 1px;">ZOO-SUPPLY <span style="font-weight: 200;">PRO</span></h1>
+        <small id="db-status">Estado: Sincronizado con MongoDB</small>
+    </div>
+    <div id="clock">00:00:00</div>
+</div>
+
+<div class="grid">
+    <div class="panel">
+        <div class="panel-header">
+            <span>GESTIÓN DE INVENTARIO</span>
+            <span id="total-count" style="color: var(--primary);">0 Tipos de Alimento</span>
+        </div>
+        <div id="stock-list">
+            </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">EDITOR DE SUMINISTROS</div>
+        <div class="panel-body">
+            <div class="form-group">
+                <label>ALIMENTO / TIPO</label>
+                <input type="text" id="f-alimento" placeholder="Nombre (ej. Hamburguesas)">
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div class="form-group">
+                    <label>STOCK ACTUAL</label>
+                    <input type="number" id="f-actual" value="0">
+                </div>
+                <div class="form-group">
+                    <label>MÍNIMO REQUERIDO</label>
+                    <input type="number" id="f-minimo" value="10">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>UNIDAD</label>
+                <select id="f-unidad">
+                    <option value="kg">Kilogramos (kg)</option>
+                    <option value="unid">Unidades</option>
+                    <option value="litros">Litros</option>
+                </select>
+            </div>
+            <button class="btn-save" onclick="registrar()">GUARDAR SUMINISTRO</button>
+            <p style="font-size: 11px; color: #888; margin-top: 15px; text-align: center;">
+                *Si el alimento ya existe, se actualizarán sus valores.
+            </p>
+        </div>
+    </div>
+</div>
+
+<script>
+    async function cargarDatos() {
+        const res = await fetch('/api/stock');
+        const json = await res.json();
+        if (json.success) renderizar(json.data);
+    }
+
+    async function registrar() {
+        const data = {
+            alimento: document.getElementById('f-alimento').value,
+            stockActual: parseInt(document.getElementById('f-actual').value),
+            stockMinimo: parseInt(document.getElementById('f-minimo').value),
+            unidad: document.getElementById('f-unidad').value
+        };
+        if(!data.alimento) return alert("Nombre requerido");
+
+        await fetch('/api/stock', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        });
+        limpiarForm();
+        cargarDatos();
+    }
+
+    async function borrar(id) {
+        if(!confirm("¿Eliminar este suministro definitivamente?")) return;
+        await fetch(`/api/stock/${id}`, { method: 'DELETE' });
+        cargarDatos();
+    }
+
+    function editar(nom, act, min, uni) {
+        document.getElementById('f-alimento').value = nom;
+        document.getElementById('f-actual').value = act;
+        document.getElementById('f-minimo').value = min;
+        document.getElementById('f-unidad').value = uni;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderizar(data) {
+        const list = document.getElementById('stock-list');
+        list.innerHTML = '';
+        let hayCritico = false;
+
+        data.forEach(item => {
+            if(item.nivelAlerta === 'CRITICO') hayCritico = true;
+            const pct = Math.min((item.stockActual / item.stockMinimo) * 100, 100) || 0;
+            const color = item.nivelAlerta.toLowerCase();
+
+            list.innerHTML += `
+                <div class="stock-item">
+                    <div class="item-main">
+                        <div>
+                            <strong style="font-size: 1.1rem;">${item.alimento}</strong>
+                            <div style="font-size: 0.8rem; color: #666;">${item.stockActual} ${item.unidad} en stock</div>
+                        </div>
+                        <div class="actions">
+                            <button class="btn-edit" onclick="editar('${item.alimento}', ${item.stockActual}, ${item.stockMinimo}, '${item.unidad}')">EDITAR</button>
+                            <button class="btn-del" onclick="borrar('${item._id}')">BORRAR</button>
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <div class="progress-bar">
+                            <div class="progress-fill bg-${color}" style="width: ${pct}%"></div>
+                        </div>
+                        <span class="badge status-${item.nivelAlerta}">${item.nivelAlerta}</span>
+                    </div>
+                </div>
+            `;
+        });
+        
+        document.getElementById('crit-banner').style.display = hayCritico ? 'block' : 'none';
+        document.getElementById('total-count').innerText = `${data.length} Alimentos en Sistema`;
+    }
+
+    function limpiarForm() {
+        document.getElementById('f-alimento').value = '';
+        document.getElementById('f-actual').value = '0';
+    }
+
+    setInterval(() => { document.getElementById('clock').innerText = new Date().toLocaleTimeString(); }, 1000);
+    window.onload = cargarDatos;
+</script>
+</body>
+</html>

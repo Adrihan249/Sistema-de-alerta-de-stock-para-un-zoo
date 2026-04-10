@@ -1,0 +1,16 @@
+{
+  "name": "zoo-supply-alert",
+  "version": "1.0.0",
+  "description": "Sistema de Alerta de Inventario para Zoo",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node index.js --test"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "mongoose": "^8.0.3",
+    "dotenv": "^16.3.1",
+    "joi": "^17.11.0"
+  }
+}
